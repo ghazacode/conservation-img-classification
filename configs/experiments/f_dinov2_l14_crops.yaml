@@ -1,0 +1,5 @@
+description: "F2 - DINOv2 ViT-L/14 fine-tuned on MegaDetector crops at 224 px, head from the 224 px crop probe"
+vit:
+  img_size: 224
+  head_init: "probe:dinov2_l14_crops"
+  use_crops: true             # every image is replaced by its detector close-up (full frame if no box)

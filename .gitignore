@@ -1,0 +1,32 @@
+# Competition data: everyone downloads it from DrivenData under the competition's
+# data terms (see README.md). It is large and is not ours to redistribute: never commit it.
+/train_features/
+/test_features/
+/train_features.csv
+/train_labels.csv
+/test_features.csv
+/submission_format.csv
+/ProblemDescription.pdf
+
+# Generated artefacts: features, checkpoints, predictions, submissions
+outputs/
+weights/
+data/
+runs/
+*.pt
+*.part
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Editors, design-lint settings and OS
+.vscode/
+.idea/
+.impeccable/
+.DS_Store
+Thumbs.db

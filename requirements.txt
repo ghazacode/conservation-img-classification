@@ -1,0 +1,12 @@
+# torch / torchvision are intentionally NOT listed: a plain `pip install torch`
+# can replace the CUDA build with the CPU-only build. Install them first with:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+ultralytics>=8.4
+timm>=1.0
+pandas>=2.0
+numpy>=1.26
+Pillow>=10.0
+scikit-learn>=1.4
+matplotlib>=3.8
+pyyaml>=6.0
+pytest>=8.0

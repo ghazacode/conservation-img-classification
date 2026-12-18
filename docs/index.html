@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conser-vision project guide</title>
+<meta name="claude:search" content="An illustrated end-to-end guide to a camera-trap image classification project: eight animal classes, site-grouped validation, MegaDetector crops, frozen DINOv2 features with linear probes, a stacker, fine-tuned ViT-L models and a log-linear blend. It reads like a field-guide style explainer with a pipeline diagram, bar charts of results, tables of settings and copyable commands. Also known as a project walkthrough, model card or competition write-up.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1813);--ink:light-dark(#14211b,#e4eee8);--muted:light-dark(#4b5d54,#a6baaf);
+--panel:light-dark(#edf4ef,#13251c);--line:light-dark(#d3e1d8,#263b30);--code:light-dark(#f2f6f3,#0f1f17);
+--forest:#0f3b2c;--leaf:#eef5f0;--mark:light-dark(#1b8a5a,#4fae84);--accent:light-dark(#c27c00,#c98d10);
+--track:light-dark(#e6eee9,#1a2e24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,"Times New Roman",serif;font-weight:600;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(34px,4.6vw,52px)}h2{font-size:clamp(28px,3.4vw,40px)}h3{font-size:clamp(20px,2vw,24px);margin-top:1.6em}
+p{margin:0 0 1em;max-width:68ch}a{color:inherit;text-underline-offset:3px}
+code{font:14px/1.5 ui-monospace,"Cascadia Code",Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;font:14px/1.55 ui-monospace,"Cascadia Code",Consolas,monospace}
+pre code{background:none;padding:0;overflow-wrap:normal}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--panel)}
+.scroll{overflow-x:auto}
+.muted{color:var(--muted)}.small{font-size:14px}
+/* hero */
+.hero{background:var(--forest);color:var(--leaf)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero .source{font-size:15px;opacity:.85;margin-bottom:14px}
+.lede{font-size:18px;max-width:58ch}
+.figs{display:flex;flex-wrap:wrap;gap:12px 32px;margin:22px 0 22px}
+.fig b{display:block;font:600 22px/1.1 Inter,system-ui,sans-serif}.fig span{font-size:14px;opacity:.85}
+.fig.hero-num b{font-size:clamp(48px,6vw,64px);color:#f2c14e;letter-spacing:-.01em}
+.start{background:rgba(255,255,255,.08);border-radius:10px;padding:14px 16px;max-width:60ch}
+.start code{background:rgba(0,0,0,.35);color:#fff}
+.photo{width:100%;height:auto;display:block;color:var(--leaf)}
+.out{margin-top:14px;background:rgba(0,0,0,.22);border-radius:10px;padding:14px 16px}
+.out .out-h{font:600 15px/1.3 Inter,system-ui,sans-serif;margin:0 0 8px} /* a card label, not a heading: keeps the h1 -> h2 outline */
+.prob{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3em;align-items:center;gap:8px;font-size:14px;line-height:1.5}
+.prob i{display:block;height:10px;border-radius:0 4px 4px 0;background:#7fc6a2}.prob i.top{background:#f2c14e}
+.prob em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+/* nav */
+nav.toc{display:flex;gap:6px;padding:10px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
+nav.toc a{flex:none;text-decoration:none;padding:8px 12px;border-radius:999px;font-size:15px;font-weight:500}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--panel)}
+@media(min-width:900px){nav.toc{position:sticky;top:0;z-index:5;gap:2px}nav.toc a{padding:8px 9px}nav.toc a:first-child{margin-left:auto}nav.toc a:last-child{margin-right:auto}} /* fits a laptop width; auto margins centre without hiding overflow */
+/* layout helpers */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.alt .card{background:var(--bg)}
+.card h3{margin-top:0}
+.kpis{display:flex;flex-wrap:wrap;gap:14px 40px;margin:8px 0 26px}
+.kpi b{display:block;font:600 30px/1.1 Inter,system-ui,sans-serif}.kpi span{color:var(--muted);font-size:14px}
+.note{border-left:3px solid var(--accent);padding:6px 0 6px 14px;margin:18px 0;max-width:70ch}
+figure{margin:0}figcaption{color:var(--muted);font-size:14px;margin-top:10px;max-width:70ch}
+/* bar charts */
+.chart{display:grid;gap:8px;margin:10px 0 4px}
+.row{display:grid;grid-template-columns:minmax(8em,15em) minmax(0,1fr);align-items:center;gap:12px;font-size:15px}
+.row .lab{line-height:1.3}
+.track{display:flex;align-items:center;gap:8px;height:26px}
+.bar{display:block;height:18px;width:calc((100% - 4.5em) * var(--f));min-width:2px;background:var(--mark);border-radius:0 4px 4px 0;outline-offset:3px;cursor:default;transition:filter .15s}
+.bar.hi{background:var(--accent)}
+.bar:hover,.bar:focus-visible{filter:brightness(1.15) saturate(1.1)}
+.val{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px}
+.axisnote{color:var(--muted);font-size:13px;margin-top:4px}
+/* folds strip */
+.folds{display:grid;gap:12px;margin-top:8px}
+.fold .lab{font-size:14px;margin-bottom:4px}.fold .lab b{font-weight:600}
+.strip{display:flex;gap:2px;height:22px}
+.site{flex-basis:0;min-width:1px;background:var(--mark);opacity:.85}
+.fold.val .site{background:var(--accent);opacity:1}
+.site:first-child{border-radius:4px 0 0 4px}.site:last-child{border-radius:0 4px 4px 0}
+.site:hover{opacity:.6}
+/* pipeline */
+.pipe{min-width:900px}
+.pipe svg{width:100%;height:auto;display:block;color:var(--ink)}
+.pipe .box{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
+.pipe .box.key{fill:var(--panel);stroke:var(--mark)}
+.pipe .box.final{fill:var(--accent);stroke:var(--accent)}
+.pipe text{fill:currentColor;font:13px Inter,system-ui,sans-serif}
+.pipe text.t{font-weight:600;font-size:14px}
+.pipe text.on-accent{fill:#1b1300}
+.pipe .lbl{fill:var(--muted);font-size:12px}
+.pipe .ln{stroke:var(--muted);stroke-width:1.6;fill:none}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-top:22px;padding:0;list-style:none}
+.steps li{border-top:3px solid var(--mark);padding-top:10px}
+.steps li b{display:block}.steps li span{color:var(--muted);font-size:14px}
+.steps li:last-child{border-top-color:var(--accent)}
+/* tables */
+.tbl{overflow-x:auto;margin:12px 0 8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:14px;color:var(--muted)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(min-width:601px){#code td:first-child code{white-space:nowrap;overflow-wrap:normal}} /* file names stay whole */
+tr.best td{font-weight:600}
+/* code */
+.cmd{margin:10px 0 18px}
+.cmd .bar2{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px}
+.cmd .bar2 span{color:var(--muted);font-size:14px}
+button.copy{font:500 14px Inter,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.copy:hover{background:var(--panel)}button.copy:focus-visible,.bar:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+ol.run{padding-left:1.3em}ol.run>li{margin-bottom:16px}
+dl.gloss{display:grid;grid-template-columns:minmax(8em,15em) minmax(0,1fr);gap:10px 24px;margin:0}
+dl.gloss dt{font-weight:600}dl.gloss dd{margin:0;color:var(--ink)}
+footer{background:var(--forest);color:var(--leaf);font-size:15px}
+footer a{color:var(--leaf)}
+#tip{position:fixed;z-index:20;pointer-events:none;max-width:300px;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 11px;font-size:14px;line-height:1.4;opacity:0;transition:opacity .1s}
+#tip b{display:block;font-size:16px}
+#tip.on{opacity:1}
+@media(max-width:900px){.hero-grid,.two{grid-template-columns:minmax(0,1fr)}.three{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,7.5em) minmax(0,1fr);font-size:14px}.prob{grid-template-columns:8em minmax(0,1fr) 2.6em}dl.gloss{grid-template-columns:minmax(0,1fr)}dl.gloss dd{margin-bottom:8px}.steps{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.bar,#tip{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}.stack td.num{text-align:start}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="hero band" id="top">
+ <div class="wrap hero-grid">
+  <div>
+   <p class="source">DrivenData Conser-vision practice area: camera traps in Taï National Park, Côte d'Ivoire</p>
+   <h1>Naming the animals in rainforest camera-trap photos</h1>
+   <p class="lede">The final model is a two-level ensemble of DINOv2 ViT-L models and MegaDetector. It scores a public log loss of 0.5661, down from 1.0613 for the first fine-tuned CNN. This guide walks through every stage, in the order you run them, so you can rebuild the result.</p>
+   <div class="figs">
+    <div class="fig hero-num"><b>0.5661</b><span>public log loss (lower is better)</span></div>
+    <div class="fig"><b>#7</b><span>leaderboard rank when submitted</span></div>
+    <div class="fig"><b>16,488</b><span>labelled photos, 148 sites</span></div>
+    <div class="fig"><b>about 8 h</b><span>full run on a 6 GB laptop GPU</span></div>
+   </div>
+   <p class="start"><b>Start here.</b> Install, download the data, then run the end-to-end check: <code>python scripts\run_pipeline.py --smoke</code>. Commands are in <a href="#run">Run it yourself</a>.</p>
+  </div>
+  <figure>
+   <svg class="photo" viewBox="0 0 560 315" role="img" aria-label="A night-time infrared camera-trap photo of a duiker. MegaDetector draws a box around the animal; the info bar along the bottom is cut off before the model sees the image.">
+    <defs>
+     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262b28"/><stop offset="1" stop-color="#4a504c"/></linearGradient>
+     <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#686e6a"/><stop offset="1" stop-color="#8f9591"/></linearGradient>
+     <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6f7571"/><stop offset=".55" stop-color="#b3b9b5"/><stop offset="1" stop-color="#858b87"/></linearGradient>
+     <clipPath id="frame"><rect width="560" height="315" rx="8"/></clipPath>
+    </defs>
+    <g clip-path="url(#frame)">
+     <rect width="560" height="315" fill="url(#sky)"/>
+     <rect x="148" width="14" height="250" fill="#4d534f"/><rect x="332" width="10" height="245" fill="#454b47"/><rect x="404" width="18" height="248" fill="#505652"/>
+     <path d="M90 0 C120 60 112 120 140 170" stroke="#565c58" stroke-width="3" fill="none"/>
+     <ellipse cx="240" cy="70" rx="90" ry="34" fill="#353b37"/><ellipse cx="420" cy="40" rx="110" ry="40" fill="#323834"/>
+     <path d="M0 238 C140 224 330 232 560 220 V315 H0 Z" fill="url(#ground)"/>
+     <g fill="#a3a9a5" opacity=".7"><ellipse cx="60" cy="270" rx="9" ry="3"/><ellipse cx="140" cy="258" rx="7" ry="2.5"/><ellipse cx="455" cy="262" rx="10" ry="3"/><ellipse cx="520" cy="276" rx="8" ry="3"/><ellipse cx="200" cy="276" rx="6" ry="2"/></g>
+     <g fill="#5d635f" opacity=".8"><ellipse cx="100" cy="280" rx="8" ry="2.5"/><ellipse cx="420" cy="276" rx="7" ry="2.5"/><ellipse cx="300" cy="250" rx="6" ry="2"/></g>
+     <path d="M22 0 H70 V250 C78 262 84 268 92 270 H6 C14 266 20 260 22 248 Z" fill="url(#trunk)"/>
+     <path d="M484 0 H540 V244 C548 256 554 262 560 264 V268 H470 C478 262 482 254 484 242 Z" fill="url(#trunk)"/>
+     <g transform="translate(0 -26)">
+      <ellipse cx="318" cy="298" rx="82" ry="6" fill="#000" opacity=".22"/>
+      <g stroke="#b6bcb8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+       <path d="M264 250 L260 294"/><path d="M280 254 L282 295"/><path d="M374 250 L384 272 L378 296"/><path d="M360 254 L366 276 L362 297"/>
+      </g>
+      <path d="M250 230 C252 214 270 206 292 205 C322 202 350 192 372 196 C392 200 398 226 388 244 C378 258 350 262 320 262 C290 262 264 258 256 248 C251 242 249 237 250 230 Z" fill="#c7cdc9"/>
+      <path d="M258 246 C282 257 350 261 386 245 C380 255 358 263 320 263 C290 263 266 258 258 246 Z" fill="#9fa5a1"/>
+      <path d="M388 210 C396 208 399 216 395 223" stroke="#c7cdc9" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M266 216 C258 210 248 208 240 212 C230 216 220 226 212 236 C204 246 200 252 205 255 C210 258 220 253 230 247 C242 240 256 232 266 226 Z" fill="#bcc2be"/>
+      <ellipse cx="243" cy="211" rx="10" ry="4.5" fill="#a9afab" transform="rotate(-35 243 211)"/>
+      <g stroke="#8a908c" stroke-width="3" stroke-linecap="round"><path d="M238 214 L246 199"/><path d="M233 217 L239 203"/></g>
+      <circle cx="222" cy="235" r="7" fill="#fff" opacity=".35"/><circle cx="222" cy="235" r="3.2" fill="#fff"/>
+     </g>
+     <rect x="194" y="166" width="210" height="112" fill="none" stroke="#f2c14e" stroke-width="2.5" rx="3"/>
+     <rect x="194" y="147" width="118" height="20" rx="3" fill="#f2c14e"/>
+     <text x="201" y="161" fill="#1b1300" font-family="Inter,system-ui,sans-serif" font-size="12.5" font-weight="600">animal · conf 0.94</text>
+     <rect y="284" width="560" height="31" fill="#0b0d0c"/>
+     <g fill="#cfd4d1" font-family="ui-monospace,Consolas,monospace" font-size="12.5"><text x="12" y="304">CAM 07</text><text x="190" y="304">2016-03-14  02:41:13</text><text x="500" y="304">24°C</text></g>
+     <line x1="0" y1="284" x2="560" y2="284" stroke="#f2c14e" stroke-width="1.5" stroke-dasharray="6 4"/>
+    </g>
+
+   </svg>
+   <p class="small" style="margin:10px 0 0;opacity:.9">Below the dashed line is the camera's info bar. It is cut off before training, because it gives the site away.</p>
+   <div class="out">
+    <p class="out-h">What the model returns for this photo: eight probabilities that add up to 1</p>
+    <div id="probs"></div>
+    <p class="small" style="margin:8px 0 0;opacity:.8">Illustration: the photo and the numbers are drawn for this guide.</p>
+   </div>
+  </figure>
+ </div>
+</header>
+
+<nav class="toc scroll" aria-label="Sections">
+ <a href="#task">Task</a><a href="#data">Data</a><a href="#validation">Validation</a><a href="#pipeline">Pipeline</a><a href="#detector">Detector</a><a href="#probes">Probes</a><a href="#stacker">Stacker</a><a href="#finetune">Fine-tuning</a><a href="#blend">Blend</a><a href="#results">Results</a><a href="#run">Run it yourself</a><a href="#code">Code map</a><a href="#glossary">Glossary</a><a href="#lessons">Lessons</a>
+</nav>
+
+<main>
+<section class="band" id="task">
+ <div class="wrap two">
+  <div>
+   <h2>The task: eight probabilities per photo, scored by log loss</h2>
+   <p>Each photo gets a probability for eight classes: seven animal groups and <b>blank</b> (no animal; the camera fired on wind, light or nothing). The competition scores the probability you gave the <i>true</i> class: a photo costs <code>−ln(p)</code>, averaged over all test photos.</p>
+   <p>So a confident mistake is very expensive. Giving the true class 1% costs 4.61, as much as about 44 photos answered at 90%. That is why this project cares as much about <b>calibration</b> (probabilities that mean what they say) as about accuracy.</p>
+   <p class="note">Guessing 1/8 for every class scores ln 8 = 2.079. The first fine-tuned model scored 1.0613 and the final ensemble 0.5661.</p>
+  </div>
+  <figure>
+   <h3 style="margin-top:0">What one photo costs for the probability given to its true class</h3>
+   <div class="chart" id="costs"></div>
+   <figcaption>Cost = −ln(p). Hover or focus a bar for the reading.</figcaption>
+  </figure>
+ </div>
+</section>
+
+<section class="band alt" id="data">
+ <div class="wrap">
+  <h2>The data: 16,488 labelled photos from 148 sites; the test photos come from 51 other sites</h2>
+  <div class="kpis">
+   <div class="kpi"><b>16,488</b><span>training photos</span></div>
+   <div class="kpi"><b>148</b><span>training sites</span></div>
+   <div class="kpi"><b>4,464</b><span>test photos</span></div>
+   <div class="kpi"><b>51</b><span>test sites, none seen in training</span></div>
+  </div>
+  <div class="two">
+   <figure>
+    <h3 style="margin-top:0">Training photos per class</h3>
+    <div class="chart" id="classes"></div>
+    <figcaption>Hogs are the rarest class, with 978 photos. Hover a bar for what each class contains.</figcaption>
+   </figure>
+   <div>
+    <h3 style="margin-top:0">What makes these photos hard</h3>
+    <p><b>Night infrared.</b> Many photos are greyscale, lit by the camera's own flash, sometimes with little more than glowing eyes.</p>
+    <p><b>Small, partial animals.</b> A rodent or bird can fill a tiny corner of the frame, or be cut off at the edge.</p>
+    <p><b>New places.</b> Test photos come from cameras the model never saw. Backgrounds, angles and lighting all change.</p>
+    <p><b>An info bar on every photo.</b> Camera brand, date and temperature are printed along the bottom. It identifies the camera, so a model could learn the site instead of the animal. The bottom 10% is cut off before anything else happens.</p>
+    <p class="muted small">Files: <code>train_features/</code> and <code>test_features/</code> (JPEGs), <code>train_features.csv</code> (id, file path, site), <code>train_labels.csv</code> (one-hot labels), <code>test_features.csv</code> and <code>submission_format.csv</code>.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="validation">
+ <div class="wrap">
+  <h2>Validation holds out whole camera sites, because the test sites are new</h2>
+  <div class="two">
+   <div>
+    <p>If photos from one site land in both training and validation, the model can score well by remembering that site's background. That score would not hold on new sites. So the split is made <b>by site</b>: <code>StratifiedGroupKFold</code> with 5 folds and seed 42 puts every site in exactly one fold and keeps each fold's class mix close to the whole.</p>
+    <p><b>Fold 0</b> (28 sites, 3,183 photos) is the validation set for every model here: early stopping, temperature fitting and blend weights all use it. Probes and the stacker go further and predict every photo out-of-fold, each from a model that never saw its site.</p>
+    <p class="note">Fold 0 is harder than the test set. One site, S0038, carries 36% of the final model's fold-0 loss: 362 of its 429 photos are labelled leopard, many with no leopard visible, because labels were set per burst of photos. Without that site, the fold-0 loss is 0.5153 instead of 0.6973.</p>
+   </div>
+   <figure>
+    <div class="folds" id="folds"></div>
+    <figcaption>Each block is one camera site, sized by its number of photos. A site never spans two folds. Amber: fold 0, the validation fold. Hover a block for its size.</figcaption>
+   </figure>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="pipeline">
+ <div class="wrap">
+  <h2>The final model is built in five stages, about 8 hours end to end</h2>
+  <p>Two families of models look at each photo. <b>Frozen features + linear probes</b> are cheap and stable. <b>Fine-tuned ViT-L models</b> are stronger alone but slow. MegaDetector serves both families. A blend at the end weighs them on held-out sites.</p>
+  <figure>
+   <div class="scroll"><div class="pipe">
+    <svg viewBox="0 0 1080 478" role="img" aria-label="Pipeline: photos are preprocessed, then MegaDetector finds animal boxes. Frozen DINOv2-L features feed three linear probes, which feed a stacker together with detector numbers. Two DINOv2-L models are fine-tuned on fold 0 with heads initialised from the probes, then retrained on all data. A level-2 blend combines the stacker and the two fine-tuned models into the submission.">
+     <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="currentColor" opacity=".6"/></marker></defs>
+     <rect class="box" x="10" y="190" width="122" height="100" rx="10"/>
+     <text class="t" x="24" y="218">Photos</text><text x="24" y="240">16,488 train</text><text x="24" y="260">4,464 test</text>
+     <rect class="box" x="160" y="190" width="132" height="100" rx="10"/>
+     <text class="t" x="174" y="218">Preprocess</text><text x="174" y="240">cut info bar</text><text x="174" y="260">square resize</text>
+     <rect class="box key" x="322" y="30" width="186" height="90" rx="10"/>
+     <text class="t" x="336" y="58">MegaDetector v6</text><text x="336" y="80">animal boxes</text><text x="336" y="100">+ "is it blank?" signal</text>
+     <rect class="box key" x="322" y="190" width="186" height="100" rx="10"/>
+     <text class="t" x="336" y="218">Frozen DINOv2-L</text><text x="336" y="240">full frames, 448 px</text><text x="336" y="260">crops, 448 and 224 px</text>
+     <rect class="box" x="538" y="190" width="146" height="100" rx="10"/>
+     <text class="t" x="552" y="218">3 linear probes</text><text x="552" y="240">out-of-fold</text><text x="552" y="260">predictions</text>
+     <rect class="box key" x="714" y="190" width="150" height="100" rx="10"/>
+     <text class="t" x="728" y="218">Stacker l1_v2</text><text x="728" y="240">probes + 5</text><text x="728" y="260">detector numbers</text>
+     <rect class="box key" x="538" y="330" width="146" height="58" rx="10"/>
+     <text class="t" x="552" y="354">F1 fine-tune</text><text x="552" y="374">full frames, 448 px</text>
+     <rect class="box key" x="538" y="402" width="146" height="58" rx="10"/>
+     <text class="t" x="552" y="426">F2 fine-tune</text><text x="552" y="446">crops, 224 px</text>
+     <rect class="box" x="714" y="330" width="150" height="130" rx="10"/>
+     <text class="t" x="728" y="356">Retrain F1, F2</text><text x="728" y="378">on 100% of the</text><text x="728" y="398">training photos</text><text x="728" y="418">for the fold-0</text><text x="728" y="438">best epoch count</text>
+     <rect class="box key" x="894" y="190" width="172" height="120" rx="10"/>
+     <text class="t" x="908" y="218">Blend h2</text><text x="908" y="240">weighted geometric</text><text x="908" y="260">mean, weights fitted</text><text x="908" y="280">on fold 0</text>
+     <rect class="box final" x="894" y="30" width="172" height="90" rx="10"/>
+     <text class="t on-accent" x="908" y="58">submission.csv</text><text class="on-accent" x="908" y="80">public log loss</text><text class="on-accent" x="908" y="100">0.5661</text>
+     <path class="ln" d="M132 240 H158" marker-end="url(#ah)"/>
+     <path class="ln" d="M292 225 H306 V75 H320" marker-end="url(#ah)"/>
+     <path class="ln" d="M292 240 H320" marker-end="url(#ah)"/>
+     <path class="ln" d="M415 120 V188" marker-end="url(#ah)"/><text class="lbl" x="422" y="160">crops</text>
+     <path class="ln" d="M508 240 H536" marker-end="url(#ah)"/>
+     <path class="ln" d="M684 240 H712" marker-end="url(#ah)"/>
+     <path class="ln" d="M508 75 H789 V188" marker-end="url(#ah)"/><text class="lbl" x="560" y="68">max confidence, box size, counts</text>
+     <path class="ln" d="M611 290 V328" marker-end="url(#ah)"/><text class="lbl" x="618" y="314">head init (LP-FT)</text>
+     <path class="ln" d="M226 290 V430 H536" marker-end="url(#ah)"/><text class="lbl" x="240" y="424">images (F1 zoom keeps the detector box)</text>
+     <path class="ln" d="M226 360 H536" marker-end="url(#ah)"/>
+     <path class="ln" d="M684 359 H712" marker-end="url(#ah)"/><path class="ln" d="M684 431 H712" marker-end="url(#ah)"/>
+     <path class="ln" d="M864 240 H892" marker-end="url(#ah)"/>
+     <path class="ln" d="M864 395 H980 V312" marker-end="url(#ah)"/><text class="lbl" x="872" y="388">test predictions</text>
+     <path class="ln" d="M980 190 V122" marker-end="url(#ah)"/>
+    </svg>
+   </div></div>
+   <figcaption>Amber is what you submit. The blend's weights come from fold-0 predictions of F1 and F2; its test predictions come from the retrained copies. On a narrow screen, swipe the diagram sideways.</figcaption>
+  </figure>
+  <ol class="steps">
+   <li><b>1. Detect</b><span>MegaDetector on every photo. About 8 min.</span></li>
+   <li><b>2. Features + probes</b><span>Three frozen DINOv2-L passes, three probes. About 1.8 h.</span></li>
+   <li><b>3. Stack</b><span>One small model over the probes and detector numbers. 1 min.</span></li>
+   <li><b>4. Fine-tune</b><span>F1 and F2 on fold 0, then on 100% of the data. About 6 h.</span></li>
+   <li><b>5. Blend</b><span>Weights and temperature on fold 0, then the submission. 1 min.</span></li>
+  </ol>
+ </div>
+</section>
+
+<section class="band" id="detector">
+ <div class="wrap">
+  <h2>Preprocessing and MegaDetector: remove the site shortcut, then find the animal</h2>
+  <div class="two">
+   <div>
+    <h3 style="margin-top:0">Every image, before any model</h3>
+    <div class="tbl"><table>
+     <thead><tr><th>Step</th><th>Why</th></tr></thead>
+     <tbody>
+      <tr><td>Convert to RGB</td><td>Infrared frames can be single-channel; every model expects 3 channels.</td></tr>
+      <tr><td>Cut the bottom 10%</td><td>The info bar names the camera, which is a shortcut that fails on new sites.</td></tr>
+      <tr><td>Squash to a square (224 or 448 px)</td><td>A centre crop of a 16:9 frame would cut off animals at the edges.</td></tr>
+      <tr><td>Normalise with the backbone's own mean and std</td><td>Matches how each pretrained model was trained.</td></tr>
+     </tbody>
+    </table></div>
+    <h3>MegaDetector v6: a public camera-trap detector</h3>
+    <p>It knows "animal", "person" and "vehicle", not species. It is used twice: its top confidence says whether the photo is blank, and its best box becomes a close-up crop.</p>
+    <div class="tbl"><table>
+     <thead><tr><th>Setting</th><th class="num">Value</th><th>Why</th></tr></thead>
+     <tbody>
+      <tr><td>Keep boxes above</td><td class="num">0.05</td><td>Low on purpose: the stacker learns what to trust.</td></tr>
+      <tr><td>Use a box as the crop above</td><td class="num">0.2</td><td>Below this, the full frame is used.</td></tr>
+      <tr><td>Context around the box</td><td class="num">20% per side</td><td>Ground and branches help tell species apart.</td></tr>
+      <tr><td>Smallest crop</td><td class="num">64 px</td><td>Tiny boxes keep some surroundings.</td></tr>
+      <tr><td>Blank-vs-animal ROC AUC</td><td class="num">0.884</td><td>Measured on all 16,488 training photos.</td></tr>
+     </tbody>
+    </table></div>
+   </div>
+   <div>
+    <h3 style="margin-top:0">Training augmentation copies what changes between cameras</h3>
+    <div class="tbl"><table class="stack">
+     <thead><tr><th>Transform</th><th>Setting</th><th>Camera-trap reason</th></tr></thead>
+     <tbody>
+      <tr><td>Random zoom and crop</td><td>40–100% of the area, aspect 0.75–1.78</td><td>Animals appear near and far, at any position.</td></tr>
+      <tr><td>Box-safe zoom (F1)</td><td>the zoom keeps the detector box in view; animals with no box zoom to 80–100% only</td><td>A random crop must not cut the animal out and leave a wrong label.</td></tr>
+      <tr><td>Horizontal flip</td><td>p 0.5</td><td>Animals walk both ways.</td></tr>
+      <tr><td>Small rotation and shift</td><td>p 0.3, ±10°, 5%</td><td>Cameras are strapped to trees at slight angles.</td></tr>
+      <tr><td>Colour jitter</td><td>p 0.8, brightness, contrast and saturation 0.3, hue 0.02</td><td>Dawn, dusk, shade and different sensors.</td></tr>
+      <tr><td>Greyscale</td><td>p 0.2</td><td>Night photos are infrared greyscale.</td></tr>
+      <tr><td>Gaussian blur</td><td>p 0.2</td><td>Motion blur and focus misses.</td></tr>
+      <tr><td>Autocontrast, equalise</td><td>p 0.1 each</td><td>Over- and under-exposed flashes.</td></tr>
+      <tr><td>Random erasing</td><td>p 0.25, 2–15% of the area</td><td>Leaves and branches hide parts of animals.</td></tr>
+     </tbody>
+    </table></div>
+    <p class="small muted">At test time there is no randomness: each photo is predicted as-is and mirrored, and the two predictions are averaged (test-time augmentation). <code>python main.py preview-aug</code> saves a grid of augmented photos.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="probes">
+ <div class="wrap">
+  <h2>Frozen features and linear probes picked the backbone before any fine-tuning</h2>
+  <div class="two">
+   <div>
+    <p>Fine-tuning a large model takes hours per try. A <b>linear probe</b> is far cheaper: run a pretrained backbone once over every photo (10 to 50 minutes here), keep its feature vector (the CLS token plus the mean of the patch tokens, averaged with the mirrored photo), then fit a logistic regression on top in about a minute. The same fold-0 sites score every probe, so backbones are compared fairly.</p>
+    <p>The regression is fitted on the GPU. Its L2 strength is chosen by site-grouped cross-validation inside fold 0's training sites. It then predicts every training photo <b>out-of-fold</b> (5 folds), which is what the stacker needs, and it saves its weights as the starting head for fine-tuning (LP-FT, below).</p>
+    <div class="tbl"><table class="stack">
+     <thead><tr><th>Feature set (DINOv2-L)</th><th>Input</th><th class="num">OOF log loss</th><th class="num">Fold-0 log loss</th></tr></thead>
+     <tbody>
+      <tr class="best"><td>dinov2_l14_448_crops</td><td>detector crops, 448 px</td><td class="num">0.7422</td><td class="num">0.7822</td></tr>
+      <tr><td>dinov2_l14_448</td><td>full frames, 448 px</td><td class="num">0.7586</td><td class="num">0.8327</td></tr>
+      <tr><td>dinov2_l14_crops</td><td>detector crops, 224 px</td><td class="num">0.7815</td><td class="num">0.8408</td></tr>
+     </tbody>
+    </table></div>
+    <p class="small muted">All scores are calibrated with temperature scaling. OOF = all 16,488 photos, each predicted by a probe that never saw its site.</p>
+   </div>
+   <figure>
+    <h3 style="margin-top:0">Probe log loss by backbone (full frames, out-of-fold, lower is better)</h3>
+    <div class="chart" id="backbones"></div>
+    <figcaption>Self-supervised DINOv2 beats the CLIP-style and ImageNet backbones by a wide margin, and the large model at 448 px is best. The three DINOv2-L feature sets in the table are the ones the final model uses.</figcaption>
+   </figure>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="stacker">
+ <div class="wrap two">
+  <div>
+   <h2>The stacker combines the three probes with five detector numbers</h2>
+   <p>Level 1 of the ensemble is another small logistic regression. Its inputs are the log-probabilities of the three probes (24 numbers) and five MegaDetector numbers: top animal confidence, number of confident animals (capped at 5), top person confidence, box area and "has a box".</p>
+   <p>It is scored with 5-fold cross-validation grouped by site, so it is never scored on a site it was fitted on. A test in <code>tests/test_ensemble.py</code> shows why this matters: a fake source that only recognises the site looks perfect without grouping and useless with it.</p>
+  </div>
+  <div>
+   <div class="kpis">
+    <div class="kpi"><b>0.7094</b><span>stacker, out-of-fold, all 148 sites</span></div>
+    <div class="kpi"><b>0.7422</b><span>best single probe on the same photos</span></div>
+    <div class="kpi"><b>0.033</b><span>lower log loss than the best probe</span></div>
+   </div>
+   <p class="small muted">Name in the code: stack <code>l1_v2</code>; L2 strength 0.003 chosen from 0.001–0.1.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="finetune">
+ <div class="wrap">
+  <h2>Fine-tuning: a 300M-parameter ViT-L trained gently enough to fit in 6 GB</h2>
+  <p>Both fine-tuned models share one recipe (<code>configs/config.yaml</code>, section <code>vit</code>). Each experiment file changes only what makes it different. Every choice below either saves memory or protects what the backbone already knows. Both matter when new sites look nothing like the training sites.</p>
+  <div class="two">
+   <div class="tbl"><table class="stack">
+    <thead><tr><th>Setting</th><th>Value</th><th>Why</th></tr></thead>
+    <tbody>
+     <tr><td>Backbone</td><td>DINOv2 ViT-L/14 with registers</td><td>The winner of the probe comparison.</td></tr>
+     <tr><td>Head start (LP-FT)</td><td>head copied from the matching probe</td><td>A random head sends noisy gradients into the pretrained body in the first epochs.</td></tr>
+     <tr><td>Frozen layers</td><td>embeddings + 16 of 24 blocks</td><td>Fits in 6 GB, and keeps the most general features unchanged.</td></tr>
+     <tr><td>Layer-wise LR decay</td><td>0.85 per block</td><td>Earlier blocks change less than later ones.</td></tr>
+     <tr><td>Learning rate</td><td>3e-5, head ×3</td><td>Small steps for a pretrained body; the head learns faster.</td></tr>
+     <tr><td>Optimiser and schedule</td><td>AdamW, weight decay 0.05, 1 warm-up epoch, cosine</td><td>No weight decay on biases and norms.</td></tr>
+     <tr><td>Batch</td><td>8 photos × 4 accumulation steps = 32</td><td>A larger effective batch than fits in memory at once.</td></tr>
+     <tr><td>Memory savers</td><td>fp16 mixed precision, gradient checkpointing</td><td>Peak memory 4.1 GB (F1) and 3.7 GB (F2).</td></tr>
+     <tr><td>Regularisation</td><td>label smoothing 0.05, drop path 0.1, gradient clipping 1.0</td><td>Curbs over-confidence, which log loss punishes.</td></tr>
+     <tr><td>Weight EMA</td><td>decay 0.999</td><td>A moving average of the weights is validated and saved; it is smoother than the raw weights.</td></tr>
+     <tr><td>Model selection</td><td>val log loss, patience 2, at most 6 epochs</td><td>Selects on the competition metric, on unseen sites.</td></tr>
+     <tr><td>Calibration</td><td>temperature fitted on fold 0</td><td>One number that softens or sharpens all probabilities.</td></tr>
+    </tbody>
+   </table></div>
+   <div>
+    <div class="tbl"><table>
+     <thead><tr><th></th><th>F1</th><th>F2</th></tr></thead>
+     <tbody>
+      <tr><td>Input</td><td>full frames, 448 px</td><td>detector crops, 224 px</td></tr>
+      <tr><td>Zoom</td><td>box-safe</td><td>standard (already a close-up)</td></tr>
+      <tr><td>Head from probe</td><td>dinov2_l14_448</td><td>dinov2_l14_crops</td></tr>
+      <tr><td>Best epoch</td><td>2</td><td>4</td></tr>
+      <tr><td>Fold-0 log loss</td><td>0.7456</td><td>0.7266</td></tr>
+      <tr><td>Fold-0 accuracy</td><td>75.7%</td><td>77.3%</td></tr>
+      <tr><td>Fold-0 training</td><td>146 min</td><td>58 min</td></tr>
+      <tr><td>100% retrain</td><td>2 epochs, 82 min</td><td>4 epochs, 44 min</td></tr>
+     </tbody>
+    </table></div>
+    <p class="note">Why two models? They see different things: F1 sees the whole scene at high resolution, F2 sees a close-up of the animal. Their mistakes differ, so the blend gains. A third model on 448 px crops scored 0.7111 alone but added nothing to the blend, because it made the same mistakes as F2.</p>
+    <p class="small muted">Retraining on 100%: once fold 0 has picked the number of epochs, each model is trained again on all 148 sites for exactly that many epochs, on the same learning-rate schedule. Nothing is left to validate on, so the blend keeps using the fold-0 predictions for its weights.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="blend">
+ <div class="wrap two">
+  <div>
+   <h2>The blend: a weighted geometric mean, kept only if it wins across sites</h2>
+   <p>Level 2 multiplies the three sources' probabilities, each raised to its weight, and renormalises (log-linear pooling). The weights sum to 1 and share one temperature. They are fitted with L-BFGS on the fold-0 photos and scored with 5-fold site-grouped cross-validation inside them.</p>
+   <p>A new blend must beat the previous best: a <b>site bootstrap</b> resamples the 28 sites 1,000 times, and the blend is "worth submitting" when it gains at least 0.02 log loss and wins in at least 80% of resamples.</p>
+   <p class="note">The gate is strict on purpose. Blend f2b gained 0.012 and won in 90% of resamples, short of the 0.02 bar. It was submitted as a calculated risk and lowered the public score from 0.5891 to 0.5756.</p>
+  </div>
+  <figure>
+   <h3 style="margin-top:0">Weights of blend h2 (sum to 1)</h3>
+   <div class="chart" id="weights"></div>
+   <div class="kpis" style="margin-top:22px">
+    <div class="kpi"><b>0.6973</b><span>blend, fold-0 CV log loss</span></div>
+    <div class="kpi"><b>0.7266</b><span>best single source (F2)</span></div>
+    <div class="kpi"><b>0.860</b><span>blend temperature</span></div>
+   </div>
+   <figcaption>h2 has the same weights and fold-0 score as f2b by construction, so the blend command reports "same validation predictions" instead of a verdict. Only the test predictions change, coming from F1 and F2 retrained on 100% of the photos.</figcaption>
+  </figure>
+ </div>
+</section>
+
+<section class="band alt" id="results">
+ <div class="wrap">
+  <h2>Every stage lowered the public log loss, from 1.0613 to 0.5661</h2>
+  <div class="two">
+   <figure>
+    <h3 style="margin-top:0">Public leaderboard log loss per submission (lower is better)</h3>
+    <div class="chart" id="board"></div>
+    <figcaption>Hover or focus a bar for what changed. Ranks are as shown on the leaderboard on the day of submission.</figcaption>
+   </figure>
+   <div>
+    <h3 style="margin-top:0">What did not help</h3>
+    <div class="tbl"><table class="stack">
+     <thead><tr><th>Idea</th><th>Result</th><th>Verdict</th></tr></thead>
+     <tbody>
+      <tr><td>ConvNeXt-Tiny fine-tune, then YOLO26-cls</td><td>fold-0 log loss 1.097 and 1.394</td><td>Replaced by DINOv2 features.</td></tr>
+      <tr><td>Other backbones as probes</td><td>CLIP-L 1.261, EVA02-B 1.131, DINOv2-B 0.926 (OOF)</td><td>DINOv2-L kept.</td></tr>
+      <tr><td>DINOv2-L fine-tuned at 224 px on full frames</td><td>fold-0 0.863</td><td>Superseded by F1 at 448 px.</td></tr>
+      <tr><td>A third model on 448 px crops</td><td>0.7111 alone, blend 0.0042 worse</td><td>Redundant with F2: their errors correlate at 0.93.</td></tr>
+      <tr><td>Extra calibration layers, detector-gated blend weights</td><td>worse fold-0 log loss</td><td>One temperature per model and per blend is enough.</td></tr>
+     </tbody>
+    </table></div>
+    <p class="small muted">Exact numbers for every run are in <code>outputs/experiments.csv</code>, written by <code>train</code>.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="run">
+ <div class="wrap">
+  <h2>Run it yourself: tests in seconds, a smoke run in minutes, the full model in about 8 hours</h2>
+  <div class="two">
+   <div>
+    <p><b>You need</b> an NVIDIA GPU with 6 GB or more (developed on an RTX 3060 Laptop GPU), Python 3.10+ (tested on 3.12), about 20 GB of free disk (Python packages 4.5 GB, model weights 1.3 GB, data 0.6 GB, outputs 10 GB including the smoke run), and an internet connection the first time, to download the DINOv2-L and MegaDetector weights. Commands are for Windows Command Prompt. On Linux or macOS use <code>/</code> in paths and <code>source .venv/bin/activate</code>.</p>
+    <ol class="run">
+     <li><b>Install.</b> Open Command Prompt in the project folder.
+      <div class="cmd"><div class="bar2"><span>Command Prompt</span><button class="copy" type="button">Copy</button></div>
+<pre><code>python -m venv .venv
+.venv\Scripts\activate
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+pip install -r requirements.txt
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"</code></pre></div></li>
+     <li><b>Download the data</b> from the <a href="https://www.drivendata.org/competitions/87/competition-image-classification-wildlife-conservation/data/">competition's data page</a> (free account, accept the rules) and unpack it into the project folder:
+<pre><code>train_features\        16,488 JPEGs
+test_features\          4,464 JPEGs
+train_features.csv
+train_labels.csv
+test_features.csv
+submission_format.csv</code></pre></li>
+     <li><b>Run the tests.</b> 103 tests in about 15 seconds, on any machine. They use a small fake dataset, so they need neither the data nor a GPU.
+      <div class="cmd"><div class="bar2"><span>Command Prompt</span><button class="copy" type="button">Copy</button></div>
+<pre><code>python -m pytest</code></pre></div></li>
+     <li><b>Smoke run.</b> All 18 steps on about 480 training and 48 test photos, 1 epoch per model, written to <code>outputs\smoke\</code>. It takes about 17 minutes on the RTX 3060 Laptop GPU, plus a one-time download of about 1.3 GB of model weights, and proves the whole chain works on your machine.
+      <div class="cmd"><div class="bar2"><span>Command Prompt</span><button class="copy" type="button">Copy</button></div>
+<pre><code>python scripts\run_pipeline.py --smoke</code></pre></div></li>
+     <li><b>Full run.</b> Same 18 steps on all photos. If it stops, run it again: finished long steps are skipped.
+      <div class="cmd"><div class="bar2"><span>Command Prompt</span><button class="copy" type="button">Copy</button></div>
+<pre><code>python scripts\run_pipeline.py
+python scripts\run_pipeline.py --list
+python scripts\run_pipeline.py --from train_f2</code></pre></div>
+      The first line runs the pipeline, <code>--list</code> shows the steps and times, and <code>--from</code> restarts at a named step.</li>
+     <li><b>Submit</b> <code>outputs\blend\h2\submission.csv</code> on the competition's submissions page.</li>
+    </ol>
+   </div>
+   <div>
+    <h3 style="margin-top:0">The 18 steps, one command each</h3>
+    <div class="tbl"><table>
+     <thead><tr><th>Command (after <code>python main.py</code>)</th><th class="num">Time</th></tr></thead>
+     <tbody id="steps"></tbody>
+    </table></div>
+    <p class="small muted">Times are from an RTX 3060 Laptop GPU (6 GB). The runner prints the same commands, so you can also paste them one by one.</p>
+    <h3>If something goes wrong</h3>
+    <p><b>CUDA out of memory:</b> in <code>configs/config.yaml</code>, halve <code>vit.batch_size</code> and double <code>vit.accum_steps</code> (same effective batch), or lower a backbone's <code>batch_size</code> under <code>features</code>.</p>
+    <p><b>A run stopped:</b> run the same command again. Detection resumes from its last chunk, finished features are reused, and the runner skips finished long steps.</p>
+    <p><b>Checking by eye:</b> <code>python main.py preview-aug</code> (augmented photos), <code>detect-report</code> (detector quality per class), <code>probe-report</code> (probe table).</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band alt" id="code">
+ <div class="wrap two">
+  <div>
+   <h2>Code map: one module per stage</h2>
+   <p>Object-oriented Python in <code>src/conservision/</code>, one class per job, with comments on the why. <code>main.py</code> turns each stage into a command, and <code>pipeline.py</code> connects the stages through files in <code>outputs/</code>. So every stage can be rerun, inspected or replaced on its own.</p>
+   <p class="small muted">Saved predictions are named sources: <code>probe:&lt;features&gt;</code>, <code>det</code> (the detector numbers), <code>stack:&lt;name&gt;</code>, <code>run:vit/&lt;run&gt;</code> (add <code>@full</code> for the 100% model) and <code>blend:&lt;name&gt;</code>. The <code>stack</code> and <code>blend</code> commands combine any of them.</p>
+  </div>
+  <div class="tbl"><table>
+   <thead><tr><th>Path</th><th>What it does</th></tr></thead>
+   <tbody>
+    <tr><td><code>main.py</code></td><td>Command line: one sub-command per stage.</td></tr>
+    <tr><td><code>scripts/run_pipeline.py</code></td><td>Runs all 18 steps in order; smoke mode, resume, dry run.</td></tr>
+    <tr><td><code>configs/config.yaml</code></td><td>Every setting: paths, folds, augmentation, recipe, ensemble.</td></tr>
+    <tr><td><code>configs/experiments/</code></td><td>F1 and F2: only the settings each one changes.</td></tr>
+    <tr><td><code>data.py</code>, <code>transforms.py</code>, <code>dataset.py</code></td><td>Labels and site folds; preprocessing, augmentation, box-safe zoom; PyTorch dataset.</td></tr>
+    <tr><td><code>detection.py</code>, <code>crops.py</code></td><td>MegaDetector runner and per-image summary; box to square close-up.</td></tr>
+    <tr><td><code>features/</code>, <code>probe.py</code>, <code>softmax_regression.py</code></td><td>Frozen feature extraction and storage; probes with OOF predictions and LP-FT heads; GPU logistic regression.</td></tr>
+    <tr><td><code>stacking.py</code>, <code>sources.py</code>, <code>blending.py</code></td><td>Level-1 stacker; loader for saved predictions; level-2 blend with site bootstrap.</td></tr>
+    <tr><td><code>models/</code>, <code>trainer.py</code></td><td>Fine-tuned timm classifier; training loop with AMP, accumulation, EMA, layer decay.</td></tr>
+    <tr><td><code>calibration.py</code>, <code>evaluator.py</code>, <code>submission.py</code></td><td>Temperature scaling; log loss, accuracy, confusion matrix; validated submission file.</td></tr>
+    <tr><td><code>tests/</code></td><td>103 tests on a fake dataset: no data or GPU needed.</td></tr>
+    <tr><td><code>docs/</code></td><td>This guide, licences of the pretrained models, development notes.</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band" id="glossary">
+ <div class="wrap">
+  <h2>Glossary</h2>
+  <dl class="gloss">
+   <dt>Log loss</dt><dd>Average of −ln(probability given to the true class). 0 is perfect; 2.079 is a uniform guess over 8 classes.</dd>
+   <dt>Site-grouped cross-validation</dt><dd>Folds made of whole camera sites, so a model is always scored on places it has never seen, like the test set.</dd>
+   <dt>Out-of-fold (OOF) prediction</dt><dd>A prediction for a training photo from a model fitted without that photo's fold. OOF predictions are honest inputs for the next level.</dd>
+   <dt>Linear probe</dt><dd>A logistic regression on frozen features. It measures how useful a pretrained backbone is, in about a minute.</dd>
+   <dt>LP-FT</dt><dd>Linear probe, then fine-tune: the fine-tuned model's head starts from the probe's weights instead of random ones.</dd>
+   <dt>Layer-wise LR decay</dt><dd>Each earlier block gets a smaller learning rate (×0.85 per block), so general early features change least.</dd>
+   <dt>EMA</dt><dd>Exponential moving average of the weights during training; the averaged copy is validated and saved.</dd>
+   <dt>Gradient accumulation</dt><dd>Add up gradients over several small batches before one optimiser step, to train with a batch larger than memory allows.</dd>
+   <dt>Mixed precision (AMP)</dt><dd>Run most maths in 16-bit floats: half the activation memory, faster on modern GPUs.</dd>
+   <dt>Test-time augmentation (TTA)</dt><dd>Predict a photo and its mirror image, then average the two predictions.</dd>
+   <dt>Temperature scaling</dt><dd>Divide all logits by one fitted number T. T &gt; 1 softens over-confident probabilities; the ranking never changes.</dd>
+   <dt>Stacking</dt><dd>A model trained on other models' out-of-fold predictions (level 1).</dd>
+   <dt>Log-linear pooling</dt><dd>A weighted geometric mean of probability vectors, renormalised to sum to 1 (level 2 here).</dd>
+   <dt>Site bootstrap</dt><dd>Resampling whole sites with replacement to see how often one model beats another, and so how much to trust a small gain.</dd>
+  </dl>
+ </div>
+</section>
+
+<section class="band alt" id="lessons">
+ <div class="wrap">
+  <h2>Lessons to take to your next image project</h2>
+  <div class="three">
+   <div class="card"><h3>Validate like the test</h3><p>Hold out whole sites. Fold 0 tracked the public leaderboard well enough to decide offline, before spending a submission.</p></div>
+   <div class="card"><h3>Probe before you fine-tune</h3><p>Eight backbone and resolution choices were scored as probes first. The winner, DINOv2-L at 448 px, became the model worth hours of fine-tuning.</p></div>
+   <div class="card"><h3>Use a domain detector</h3><p>MegaDetector gives a blank signal and close-ups. The crop-based models were the best single models.</p></div>
+   <div class="card"><h3>Fine-tune gently</h3><p>LP-FT, frozen blocks, layer decay and EMA let a ViT-L fit 6 GB without losing what it already knows.</p></div>
+   <div class="card"><h3>Optimise the metric</h3><p>Early stopping on log loss, label smoothing, temperature scaling and a blend with its own temperature all target calibration.</p></div>
+   <div class="card"><h3>Diversity beats more of the same</h3><p>Full frame plus close-up helped; a second close-up model did not. End by retraining on 100% of the data.</p></div>
+  </div>
+  <h3>Where the remaining error is</h3>
+  <p>Label noise at burst-labelled sites such as S0038 is the largest single source of fold-0 loss; robust losses or down-weighting suspect bursts are worth trying. Newer self-supervised backbones may help, but check that their licence meets the competition rule on pretrained models first. A third model should see the photos differently, not repeat F1 or F2.</p>
+ </div>
+</section>
+</main>
+
+<footer class="band">
+ <div class="wrap two">
+  <div>
+   <p><b>Rules this project follows.</b> No external data. Pretrained models only where publicly and freely available without the challenge data (DINOv2: Apache-2.0, trained on LVD-142M). Each test photo is predicted on its own, with no information from other test photos. MegaDetector's training data could not be confirmed to exclude this park's photos; <code>docs/MODEL_SOURCES.md</code> lists every model, its licence and this caveat.</p>
+  </div>
+  <div>
+   <p>Competition: <a href="https://www.drivendata.org/competitions/87/competition-image-classification-wildlife-conservation/">DrivenData Conser-vision practice area</a>. The photos are not part of this repository; download them from the competition page.</p>
+   <p><a href="#top">Back to top</a></p>
+  </div>
+ </div>
+</footer>
+
+<div id="tip" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+
+// ---- hero: the illustrated model output
+const probs = [["antelope_duiker", .91], ["rodent", .03], ["hog", .02], ["blank", .01], ["civet_genet", .01], ["leopard", .01], ["bird", .005], ["monkey_prosimian", .005]];
+$("probs").innerHTML = probs.map(([c, p], i) =>
+  `<div class="prob"><span>${c}</span><span><i class="${i ? "" : "top"}" style="width:${Math.max(p * 100, 1.2)}%"></i></span><em>${p < .01 ? "<0.01" : p.toFixed(2)}</em></div>`).join("");
+
+// ---- horizontal bar charts: {l: label, v: value, t: tooltip, hi: highlight}
+const bars = (id, rows, fmt, max) => {
+  const top = max || Math.max(...rows.map(r => r.v));
+  $(id).innerHTML = rows.map(r =>
+    `<div class="row"><span class="lab">${r.l}</span><span class="track"><span class="bar${r.hi ? " hi" : ""}" style="--f:${(r.v / top).toFixed(4)}" tabindex="0" data-v="${fmt(r.v)}" data-tip="${r.t}"></span><span class="val">${fmt(r.v)}</span></span></div>`).join("");
+};
+const f2 = v => v.toFixed(2), f4 = v => v.toFixed(4), int = v => v.toLocaleString("en-US");
+
+bars("costs", [
+  {l: "p = 0.99", v: -Math.log(.99), t: "the true class got 99%: almost free"},
+  {l: "p = 0.9", v: -Math.log(.9), t: "the true class got 90%"},
+  {l: "p = 0.5", v: -Math.log(.5), t: "the true class got 50%"},
+  {l: "p = 0.2", v: -Math.log(.2), t: "the true class got 20%"},
+  {l: "p = 0.1", v: -Math.log(.1), t: "the true class got 10%"},
+  {l: "p = 0.01", v: -Math.log(.01), t: "a confident mistake: the true class got 1%", hi: true}
+], f2);
+
+bars("classes", [
+  {l: "monkey_prosimian", v: 2492, t: "monkeys and prosimians"},
+  {l: "antelope_duiker", v: 2474, t: "antelopes and duikers"},
+  {l: "civet_genet", v: 2423, t: "civets and genets"},
+  {l: "leopard", v: 2254, t: "leopards"},
+  {l: "blank", v: 2213, t: "no animal in the photo"},
+  {l: "rodent", v: 2013, t: "rodents"},
+  {l: "bird", v: 1641, t: "birds"},
+  {l: "hog", v: 978, t: "hogs: the rarest class", hi: true}
+], int);
+
+bars("backbones", [
+  {l: "DINOv2-L, 448 px", v: .7586, t: "vit_large_patch14_reg4_dinov2 at 448 px: the backbone of the final model", hi: true},
+  {l: "DINOv2-L, 224 px", v: .9032, t: "the same model at 224 px"},
+  {l: "DINOv2-B, 448 px", v: .9260, t: "vit_base_patch14_reg4_dinov2 at 448 px"},
+  {l: "DINOv2-B, 224 px", v: 1.0726, t: "vit_base_patch14_reg4_dinov2 at 224 px"},
+  {l: "EVA02-B, 448 px", v: 1.1310, t: "eva02_base_patch14_448"},
+  {l: "ConvNeXt-B CLIP", v: 1.1582, t: "convnext_base CLIP (LAION-2B), 384 px"},
+  {l: "CLIP ViT-L", v: 1.2606, t: "vit_large_patch14_clip_224 (DFN-2B)"},
+  {l: "ConvNeXt-T IN-22k", v: 1.3309, t: "convnext_tiny ImageNet-22k, the first model's backbone"}
+], f4);
+
+bars("weights", [
+  {l: "Stacker l1_v2", v: .3558, t: "level-1 stack of the three probes and detector numbers"},
+  {l: "F1, full frames 448 px", v: .3303, t: "fine-tuned DINOv2-L, retrained on 100% of the data"},
+  {l: "F2, crops 224 px", v: .3140, t: "fine-tuned DINOv2-L on detector crops, retrained on 100%"}
+], f2, 1);
+
+bars("board", [
+  {l: "ConvNeXt-T fine-tune", v: 1.0613, t: "ConvNeXt-Tiny (ImageNet-22k) fine-tuned on fold 0, with weight EMA"},
+  {l: "DINOv2-L probe", v: .9248, t: "frozen DINOv2-L features + linear probe, 224 px"},
+  {l: "Stack of probes + detector", v: .7316, t: "probes on 448 px frames and detector crops, plus MegaDetector numbers"},
+  {l: "Stack + 224 px fine-tune", v: .7136, t: "adds a DINOv2-L fine-tuned at 224 px; rank 22"},
+  {l: "Blend f1", v: .5891, t: "two-level ensemble: the stack + F1 (448 px) + the 224 px fine-tune; rank 11"},
+  {l: "Blend f2b", v: .5756, t: "swaps in F2, fine-tuned on detector crops; rank 8"},
+  {l: "Blend h2 (final)", v: .5661, t: "same blend, F1 and F2 retrained on 100% of the data; rank 7", hi: true}
+], f4);
+
+// ---- validation: one block per site, sized by photos, grouped by fold
+const folds = {0:[429,380,348,217,197,189,185,164,114,114,112,104,102,90,75,66,64,58,29,29,28,24,21,17,11,9,5,2],1:[557,438,303,240,171,157,143,141,122,104,86,76,75,73,70,59,56,46,41,34,28,22,20,16,15,15,14,8,5,3],2:[664,444,306,245,131,127,121,119,109,98,89,87,76,72,71,54,53,51,42,39,34,30,28,23,16,11,8,3,2,1],3:[1132,456,423,184,174,169,129,120,118,115,92,91,87,82,81,54,48,43,42,40,38,33,26,25,22,19,11,10,10],4:[541,313,260,229,216,212,191,162,152,141,89,85,79,75,73,48,38,38,35,30,25,24,20,16,10,9,9,7,6,4,2]};
+const biggest = Math.max(...Object.values(folds).map(s => s.reduce((a, b) => a + b, 0)));
+$("folds").innerHTML = Object.entries(folds).map(([k, sites]) => {
+  const n = sites.reduce((a, b) => a + b, 0);
+  const role = k === "0" ? "validation" : "training";
+  const blocks = sites.map((s, i) => {
+    const tip = k === "0" && i === 0 ? "site S0038: 362 of its photos are labelled leopard" : `one camera site in fold ${k}`;
+    return `<span class="site" style="flex-grow:${s}" data-v="${int(s)} photos" data-tip="${tip}"></span>`;
+  }).join("");
+  return `<div class="fold${k === "0" ? " val" : ""}"><div class="lab"><b>Fold ${k}</b>, ${role}: ${sites.length} sites, ${int(n)} photos</div><div class="strip" style="width:${(n / biggest * 100).toFixed(1)}%">${blocks}</div></div>`;
+}).join("");
+
+// ---- the 18 runner steps
+const steps = [
+  ["detect", "8 min"], ["extract-features --backbone dinov2_l14_448", "48 min"], ["extract-features --backbone dinov2_l14_448 --crops", "48 min"],
+  ["extract-features --backbone dinov2_l14 --crops", "12 min"], ["probe --backbone dinov2_l14_448", "1 min"], ["probe --backbone dinov2_l14_448 --crops", "1 min"],
+  ["probe --backbone dinov2_l14 --crops", "1 min"], ["stack --name l1_v2 --sources probe:dinov2_l14_448 probe:dinov2_l14_448_crops probe:dinov2_l14_crops det", "1 min"],
+  ["train --exp configs/experiments/f_dinov2_l14_448.yaml", "2.5 h"], ["predict --run f_dinov2_l14_448", "10 min"],
+  ["train --exp configs/experiments/f_dinov2_l14_crops.yaml", "1 h"], ["predict --run f_dinov2_l14_crops", "3 min"],
+  ["blend --name f2b --sources stack:l1_v2 run:vit/f_dinov2_l14_448 run:vit/f_dinov2_l14_crops", "1 min"],
+  ["train --run f_dinov2_l14_448 --full", "85 min"], ["predict --run f_dinov2_l14_448 --full", "10 min"],
+  ["train --run f_dinov2_l14_crops --full", "45 min"], ["predict --run f_dinov2_l14_crops --full", "3 min"],
+  ["blend --name h2 --vs blend:f2b --sources stack:l1_v2 run:vit/f_dinov2_l14_448@full run:vit/f_dinov2_l14_crops@full", "1 min"]
+];
+$("steps").innerHTML = steps.map(([c, t]) => `<tr><td><code>${c}</code></td><td class="num">${t}</td></tr>`).join("");
+
+// ---- one tooltip for every chart mark: the value leads, the label follows
+const tip = $("tip");
+const show = (el, x, y) => {
+  tip.innerHTML = "";
+  const b = document.createElement("b");
+  b.textContent = el.dataset.v;
+  tip.append(b, document.createTextNode(el.dataset.tip));
+  tip.classList.add("on");
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(Math.max(8, x + 14), innerWidth - w - 8) + "px";
+  tip.style.top = (y - h - 12 < 8 ? y + 18 : y - h - 12) + "px";
+};
+const hide = () => tip.classList.remove("on");
+document.addEventListener("pointermove", e => {
+  const el = e.target.closest?.("[data-tip]");
+  el ? show(el, e.clientX, e.clientY) : hide();
+});
+document.addEventListener("focusin", e => {
+  const el = e.target.closest?.("[data-tip]");
+  if (!el) return hide();
+  const r = el.getBoundingClientRect();
+  show(el, r.left + Math.min(r.width, 120), r.top);
+});
+document.addEventListener("focusout", hide);
+addEventListener("scroll", hide, {passive: true});
+
+// ---- copy buttons above command blocks
+for (const btn of document.querySelectorAll("button.copy")) {
+  btn.addEventListener("click", async () => {
+    const text = btn.closest(".cmd").querySelector("pre").innerText;
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+    catch { btn.textContent = "Select and copy"; }
+    setTimeout(() => { btn.textContent = "Copy"; }, 1600);
+  });
+}
+}
+</script>
+</body>
+</html>

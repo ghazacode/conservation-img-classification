@@ -1,0 +1,6 @@
+description: "F1 - DINOv2 ViT-L/14 fine-tuned on full frames at 448 px with box-safe zoom, head from the 448 px probe"
+vit:
+  img_size: 448
+  predict_batch_size: 16      # 448 px needs a smaller inference batch on a 6 GB GPU
+  head_init: "probe:dinov2_l14_448"
+  box_safe_crop: true         # the random zoom never cuts the detected animal out of the picture

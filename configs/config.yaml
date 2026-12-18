@@ -1,0 +1,149 @@
+# =============================================================================
+# Conser-vision camera-trap classification: the single source of truth for
+# paths and hyperparameters. Relative paths resolve against the project root.
+#
+# The final model ("blend h2") is built from these sections, in this order:
+#   1. detection          MegaDetector finds animals (boxes, confidences)
+#   2. features + probe   frozen DINOv2-L features -> linear probes
+#   3. stack              level 1: probes + detector numbers -> one softmax regression
+#   4. vit                fine-tuning recipe (configs/experiments/*.yaml add the per-model keys)
+#   5. blend              level 2: weighted geometric mean of the stack and the fine-tuned models
+# =============================================================================
+
+seed: 42
+
+paths:
+  data_dir: .                                 # folder holding train_features/ and test_features/
+  train_features_csv: train_features.csv      # id, filepath, site
+  train_labels_csv: train_labels.csv          # id + one-hot class columns
+  test_features_csv: test_features.csv
+  submission_format_csv: submission_format.csv
+  output_dir: outputs                         # features, checkpoints, metrics, submissions
+
+# Column order of submission_format.csv: never reorder.
+classes:
+  - antelope_duiker
+  - bird
+  - blank
+  - civet_genet
+  - hog
+  - leopard
+  - monkey_prosimian
+  - rodent
+
+split:
+  n_folds: 5          # StratifiedGroupKFold grouped by `site`; fold 0 validates the fine-tuned models
+
+preprocess:
+  crop_bottom_ratio: 0.10   # removes the brand logo + timestamp bar (camera/site shortcut); logo reaches ~6.5% (960x540) to ~10% (640x360) of height
+
+# Training augmentation (torchvision transforms.v2), see src/conservision/transforms.py.
+augment:
+  rrc_scale_min: 0.4          # RandomResizedCrop: zoom range (0.4..1.0 of the frame)
+  rrc_ratio: [0.75, 1.78]     # aspect ratios from 3:4 to 16:9
+  hflip_p: 0.5
+  affine_p: 0.3
+  affine_degrees: 10
+  affine_translate: 0.05
+  color_jitter_p: 0.8
+  brightness: 0.3
+  contrast: 0.3
+  saturation: 0.3
+  hue: 0.02
+  grayscale_p: 0.2            # simulates night-time IR frames
+  blur_p: 0.2
+  autocontrast_p: 0.1
+  equalize_p: 0.1
+  erasing_p: 0.25
+
+# ----------------------------------------------------------------------------
+# 1. MegaDetector v6 (YOLOv9-c variant, loaded with Ultralytics). Licence and
+#    training-data status: see docs/MODEL_SOURCES.md.
+# ----------------------------------------------------------------------------
+detection:
+  weights: MDV6-yolov9-c.pt   # downloaded to weights/ on first use
+  weights_url: https://zenodo.org/records/15398270/files/MDV6-yolov9-c.pt?download=1
+  imgsz: 640
+  conf: 0.05                  # keep every box above this (low: the stacker learns what to trust)
+  batch_size: 32
+  crop_conf: 0.2              # a box must reach this confidence to be used as a crop
+  crop_expand: 0.2            # add 20% context on each side of the box
+  min_crop_px: 64             # never crop smaller than this (tiny boxes keep some context)
+  chunk_size: 2000            # results are saved per chunk, so an interrupted run resumes
+
+# ----------------------------------------------------------------------------
+# 2. Frozen backbones. `extract-features --backbone <key> [--crops]` writes
+#    outputs/features/<key>[_crops]/, and `probe` writes outputs/probe/<key>[_crops]/.
+#    The final model uses three feature sets:
+#      dinov2_l14_448          full frames at 448 px
+#      dinov2_l14_448_crops    MegaDetector crops at 448 px
+#      dinov2_l14_crops        MegaDetector crops at 224 px
+# ----------------------------------------------------------------------------
+features:
+  num_workers: 4
+  tta: true                   # average the features of the image and its mirror
+  backbones:
+    dinov2_l14:               # used with --crops only
+      timm_name: vit_large_patch14_reg4_dinov2.lvd142m
+      img_size: 224
+      batch_size: 32
+    dinov2_l14_448:           # used on full frames and with --crops
+      timm_name: vit_large_patch14_reg4_dinov2.lvd142m
+      img_size: 448
+      batch_size: 8
+
+probe:
+  l2_grid: [1.0e-4, 3.0e-4, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2]   # chosen by site-grouped inner CV
+  inner_folds: 3
+  max_iter: 300
+
+# ----------------------------------------------------------------------------
+# 3. Level-1 stacker (softmax regression on probe log-probabilities + detector numbers).
+# ----------------------------------------------------------------------------
+stack:
+  l2_grid: [1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2, 1.0e-1]
+  cv_folds: 5
+
+# ----------------------------------------------------------------------------
+# 4. Fine-tuning recipe shared by both fine-tuned models: DINOv2 ViT-L/14, first
+#    16 of 24 blocks frozen (fits a 6 GB GPU), head started from a linear probe
+#    (LP-FT), layer-wise LR decay, weight EMA. The experiment files add the keys
+#    that differ per model:
+#      configs/experiments/f_dinov2_l14_448.yaml    full frames, 448 px, box-safe zoom
+#      configs/experiments/f_dinov2_l14_crops.yaml  MegaDetector crops, 224 px
+# ----------------------------------------------------------------------------
+vit:
+  backbone: vit_large_patch14_reg4_dinov2.lvd142m
+  pretrained: true
+  img_size: 224
+  batch_size: 8               # per step; effective batch = batch_size * accum_steps = 32
+  accum_steps: 4
+  grad_checkpointing: true    # recompute activations: less VRAM, ~20-30% slower
+  epochs: 6
+  lr: 3.0e-5                  # strong features need gentle fine-tuning
+  head_lr_mult: 3.0           # head starts from the probe (LP-FT), so it needs little extra LR
+  weight_decay: 0.05
+  warmup_epochs: 1
+  label_smoothing: 0.05
+  drop_path_rate: 0.1
+  patience: 2                 # early stopping on validation log loss
+  num_workers: 4
+  tta: true                   # average original + horizontal flip at inference
+  predict_batch_size: 32
+  ema_decay: 0.999            # validate and save an exponential moving average of the weights
+  layer_decay: 0.85           # block k gets lr * 0.85^(distance from the top)
+  freeze_blocks: 16           # freeze embeddings + the first 16 of 24 blocks
+  head_init: ""               # "probe:<feature key>" = start the head from that probe (set per experiment)
+  use_crops: false            # train/predict on MegaDetector crops instead of full frames
+  box_safe_crop: false        # training zoom keeps the MegaDetector box in view
+  box_safe_nobox_min_scale: 0.8
+
+# ----------------------------------------------------------------------------
+# 5. Level-2 blend: weighted geometric mean of a level-1 stack and fine-tuned runs.
+#    Only the weights and one temperature are fitted, on the fold-0 images (28 sites).
+# ----------------------------------------------------------------------------
+blend:
+  cv_folds: 5                 # site-grouped CV score
+  bootstrap: 1000             # site resamples for the "how often does it win" check
+  min_gain: 0.02              # worth a submission only if it beats its reference by >= 0.02 ...
+  min_win_rate: 0.8           # ... in at least 80% of the site resamples
